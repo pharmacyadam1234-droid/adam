@@ -1132,6 +1132,20 @@ th { background: var(--pr-soft); color: var(--pr); font-weight: 700; }
 #loginGate .btn{width:100%;margin:8px 0 0}#loginGate #lgErr{background:none;padding:0;margin:6px 0 0;min-height:0;font-size:12.5px}#loginGate #lgErr:empty{display:none}
 .staff-only .mgr-only,.staff-only #legacyMigrateWrap{display:none!important}
 #loginGate .btn[disabled]{opacity:.6;pointer-events:none}
+
+.img-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:4;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(15,23,42,.72);color:#fff;font-size:28px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.img-nav.nx{left:10px}.img-nav.pv{right:10px}
+.img-nav:active{background:var(--pr)}
+.img-nav.hide{display:none}
+.thumbs{display:flex;gap:8px;overflow-x:auto;padding:6px 4px 4px}
+.thumb{position:relative;flex:0 0 auto}
+.thumb img{height:92px;width:auto;border-radius:10px;border:1px solid var(--ln);display:block;cursor:pointer}
+.thumb .tx{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:var(--rd);color:#fff;font-size:13px;line-height:1;cursor:pointer}
+.thumb .tn{position:absolute;bottom:4px;left:4px;background:rgba(0,0,0,.65);color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:1px 6px}
+.summary-card.cash{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px}
+.summary-card.cash .cash-l{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--mut)}
+.summary-card.cash h2{font-size:17px;margin:0}
+.summary-card.cash small{display:block;font-size:11px;color:var(--mut);min-height:0;margin:0}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1162,12 +1176,15 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
       <button type="button" class="img-z-btn" id="imgZoomOut" title="تصغير">−</button>
       <button type="button" class="img-z-btn" id="imgZoomReset" title="إعادة ضبط">↺</button>
     </div>
+    <span class="img-z-lbl" id="imgPreCnt"></span>
     <button type="button" class="img-z-btn" id="imgZoomClose" title="إغلاق">×</button>
   </div>
   <div class="img-stage" id="imgStage">
     <img id="imgPreSrc" src="" alt="معاينة القائمة">
   </div>
   <div class="img-zoom-hint">اسحب للتحريك • انقر مرتين أو استخدم أصبعين للتكبير والتصغير</div>
+  <button type="button" class="img-nav nx hide" id="imgNavNext" title="الصورة التالية">‹</button>
+  <button type="button" class="img-nav pv hide" id="imgNavPrev" title="الصورة السابقة">›</button>
 </div>
 
 <!-- Order Details Modal (Medicines / Returns) -->
@@ -1240,6 +1257,10 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
         <div class="ret-bar"><i id="sumRetBar"></i></div>
         <small id="sumRetPct"></small>
         <div class="ret-pend ret-wrap"><span>⏳ بانتظار القائمة</span><b id="sumPending">0</b></div>
+      </div>
+      <div class="summary-card cash">
+        <div class="cash-l"><span class="sc-ic">💵</span><span>مجموع نقد</span></div>
+        <div style="text-align:end"><h2 id="sumCash">0</h2><small id="sumCashCount"></small></div>
       </div>
     </div>
     <button type="button" class="sum-lock" onclick="pinAsk()">🔒 العدادات مقفلة — اضغط لإدخال الرمز</button>
@@ -1314,6 +1335,11 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
     <!-- Step 1: Basic Invoice Header -->
     <div id="aiStep1" class="card">
       <h3 style="margin-top:0; font-size:16px;">1️⃣ بيانات القائمة الأساسية</h3>
+    <label>نوع الطلبية</label>
+    <div class="ret-pills" id="aiPayType" style="margin-top:4px;">
+      <button type="button" class="ret-pill active" data-pt="invoice">🧾 فاتورة</button>
+      <button type="button" class="ret-pill" data-pt="cash">💵 نقد</button>
+    </div>
       <label>المذخر</label>
       <div class="row">
         <select id="aiW"></select>
@@ -1321,7 +1347,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
       </div>
       <div class="grid-2">
         <div><label>التاريخ</label><input id="aiDate" type="date"></div>
-        <div><label>رقم القائمة</label><input id="aiNo" inputmode="numeric" placeholder="أدخل رقم القائمة"></div>
+        <div><label id="aiNoLbl">رقم القائمة</label><input id="aiNo" inputmode="numeric" placeholder="أدخل رقم القائمة"></div>
         <div><label>السعر الإجمالي</label><input id="aiTot" inputmode="decimal" placeholder="0"></div>
       </div>
 
@@ -1377,7 +1403,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
         <div class="wrap">
           <table class="ai-tbl" id="aiItemsTable">
             <thead>
-              <tr><th>اسم الدواء</th><th>التركيز</th><th>الشكل</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الصلاحية</th><th></th></tr>
+              <tr><th>اسم الدواء</th><th>التركيز</th><th>الشكل</th><th>الكمية</th><th>البونص</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الصلاحية</th><th></th></tr>
             </thead>
             <tbody></tbody>
           </table>
@@ -1577,6 +1603,10 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
 
   <!-- 3. Orders Log -->
   <section id="log" class="hide">
+    <div class="ret-pills noprint" id="logModeTabs">
+      <button type="button" class="ret-pill active" data-lm="inv" onclick="setLogMode('inv')">🧾 الفواتير</button>
+      <button type="button" class="ret-pill" data-lm="cash" onclick="setLogMode('cash')">💵 نقد</button>
+    </div>
     <div class="card log-filter-card">
       <div class="log-top-grid">
         <select id="lW" aria-label="المذخر"></select>
@@ -2400,11 +2430,12 @@ function ageDays(dateStr) {
 }
 
 // same warehouse + same number (in every month; if renewal is on for that warehouse, only within the same period)
-function findDuplicateOrder(wId, supName, orderNo, ignoreDocId = null, dateStr = "") {
+function findDuplicateOrder(wId, supName, orderNo, ignoreDocId = null, dateStr = "", payType = "invoice") {
   const targetNo = normDigits(orderNo).trim();
   if (!targetNo) return null;
   const myPeriod = getNumPeriodKey(dateStr, wId);
-  return state.orders.find(o => {
+  const _pool = payType === "cash" ? (state.cashOrders || []) : state.orders;
+  return _pool.find(o => {
     if (ignoreDocId && String(o.docId) === String(ignoreDocId)) return false;
     if (normDigits(o.id).trim() !== targetNo) return false;
     const sameWh = (wId && String(o.w) === String(wId)) ||
@@ -2474,6 +2505,25 @@ function prefetchUpload(dataUrl) {
 }
 function uploadCached(dataUrl) {
   return _uploadCache.get(dataUrl) || uploadToCloudinary(dataUrl);
+}
+
+let logMode = "inv";
+function orderImgEntries(o) {
+  if (o && Array.isArray(o.imgs) && o.imgs.length) return o.imgs.filter(x => x && x.u);
+  return o && o.img ? [{ u: o.img, p: o.imgPublicId || "", d: o.imgDeleteToken || "" }] : [];
+}
+function orderImages(o) { return orderImgEntries(o).map(e => e.u); }
+function imgsPatch(list) {
+  return { imgs: list, img: list[0]?.u || "", imgPublicId: list[0]?.p || "", imgDeleteToken: list[0]?.d || "" };
+}
+function findAnyOrder(docId) {
+  const id = String(docId);
+  return state.orders.find(x => String(x.docId) === id) || (state.cashOrders || []).find(x => String(x.docId) === id) || null;
+}
+function lastWarehouse() {
+  let id = "";
+  try { id = localStorage.getItem("adam_last_w") || ""; } catch (e) {}
+  return state.warehouses.find(w => String(w.id) === String(id)) || state.warehouses[0] || null;
 }
 
 async function uploadToCloudinary(fileOrDataUrl) {
@@ -2593,11 +2643,13 @@ async function migrateLegacyImagesToCloudinary() {
 // =========================================================================
 function rebuildStateOrders() {
   const combined = new Map([...olderOrdersMap, ...addedOrdersMap, ...recentOrdersMap]);
-  state.orders = [...combined.values()].sort((a, b) => {
+  const _all = [...combined.values()].sort((a, b) => {
     const dc = String(b.date || "").localeCompare(String(a.date || ""));
     if (dc !== 0) return dc;
     return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
   });
+  state.orders = _all.filter(o => o.payType !== "cash");
+  state.cashOrders = _all.filter(o => o.payType === "cash");
   if (typeof activePage !== "undefined" && activePage === "missingPage") renderMissingPage();
 }
 
@@ -3013,12 +3065,12 @@ function updateStorageMeter() {
   let legacyBase64Count = 0;
   let firestoreBytes = 0;
 
-  state.orders.forEach(o => {
+  [...state.orders, ...(state.cashOrders || [])].forEach(o => {
     firestoreBytes += _utf8.encode(JSON.stringify(o)).length;
-    if (o.img) {
-      if (String(o.img).startsWith("data:image/")) legacyBase64Count++;
+    orderImages(o).forEach(u => {
+      if (String(u).startsWith("data:image/")) legacyBase64Count++;
       else cloudPhotosCount++;
-    }
+    });
   });
 
   const totalPhotos = cloudPhotosCount + legacyBase64Count;
@@ -3226,6 +3278,16 @@ function updateStats() {
   $("#sumNetOk")?.classList.toggle("hide", !noPend);
   if ($("#sumPending")) $("#sumPending").textContent = fmt(round2(totPending));
   if ($("#sumCount")) $("#sumCount").textContent = fmt(rows.length);
+  let _totCash = 0, _cashCnt = 0;
+  (state.cashOrders || []).forEach(o => {
+    const d = String(o.date || "");
+    if (r.from && d < r.from) return;
+    if (r.to && d > r.to) return;
+    _totCash += Number(o.amt) || 0;
+    _cashCnt++;
+  });
+  if ($("#sumCash")) $("#sumCash").textContent = fmt(round2(_totCash));
+  if ($("#sumCashCount")) $("#sumCashCount").textContent = _cashCnt ? `${fmt(_cashCnt)} طلبية` : "";
   if ($("#sumRetPct")) $("#sumRetPct").textContent = totOrders > 0 ? `نسبة المردود ${round2((totReturns / totOrders) * 100)}%` : "";
   if ($("#sumRetBar")) {
     const pct = totOrders > 0 ? Math.min(100, (totReturns / totOrders) * 100) : 0;
@@ -3301,7 +3363,7 @@ function makeStickerImg(file, maxSide = 240) {
 }
 
 function fitHomeNums() {
-  ["#sumNet", "#sumOrders", "#sumReturns"].forEach(id => {
+  ["#sumNet", "#sumOrders", "#sumReturns", "#sumCash"].forEach(id => {
     const el = $(id);
     if (!el) return;
     el.style.fontSize = "";
@@ -3340,7 +3402,7 @@ function renderDropdowns() {
     const prevM = mSel.value || (!uiRestored ? uiPrefs.log.month : "") || "";
     const curYear = today().slice(0, 4);
     const yearsSet = new Set([curYear]);
-    state.orders.forEach(o => {
+    [...state.orders, ...(state.cashOrders || [])].forEach(o => {
       if (o.date && /^\d{4}-\d{2}/.test(o.date)) yearsSet.add(o.date.slice(0, 4));
     });
     if (prevM && /^\d{4}-\d{2}$/.test(prevM)) yearsSet.add(prevM.slice(0, 4));
@@ -3405,12 +3467,16 @@ function updateOlderOrdersBanners() {
 function openAiScanner() {
   aiDraft = {
     editDocId: null,
+    payType: "invoice",
+    images: [],
+    origImgs: [],
+    appendMode: false,
     fileDataUrl: null,
     fileBase64: null,
     mimeType: "image/jpeg",
     header: {
-      warehouseId: state.warehouses[0]?.id || "",
-      supplierName: state.warehouses[0]?.name || "",
+      warehouseId: lastWarehouse()?.id || "",
+      supplierName: lastWarehouse()?.name || "",
       date: today(),
       orderNumber: "",
       total: "",
@@ -3429,6 +3495,8 @@ function openAiScanner() {
   $("#aiStep1").classList.remove("hide");
   $("#aiStep2").classList.add("hide");
   $("#aiStep3").classList.add("hide");
+  setAiPayType("invoice");
+  setAppendMode(false);
   show("aiScanner");
 }
 
@@ -3447,11 +3515,15 @@ function openAiScannerForMissing(wId, missingNo, monthStr) {
 }
 
 function editOrderAi(docId) {
-  const o = state.orders.find(x => String(x.docId) === String(docId));
+  const o = findAnyOrder(docId);
   if (!o) return;
   aiDraft = {
     editDocId: o.docId,
-    fileDataUrl: o.img || null,
+    payType: o.payType === "cash" ? "cash" : "invoice",
+    images: orderImages(o),
+    origImgs: orderImgEntries(o),
+    appendMode: false,
+    fileDataUrl: null,
     fileBase64: null,
     mimeType: "image/jpeg",
     header: {
@@ -3468,6 +3540,7 @@ function editOrderAi(docId) {
       concentration: it.concentration || "",
       form: it.form || "",
       quantity: it.quantity ?? 1,
+      bonus: it.bonus ?? 0,
       unitPrice: fmtInputNum(it.unitPrice ?? 0),
       lineTotal: fmtInputNum(it.lineTotal ?? 0),
       expiry: it.expiry || "",
@@ -3478,6 +3551,7 @@ function editOrderAi(docId) {
   $("#aiStep1").classList.add("hide");
   $("#aiStep2").classList.add("hide");
   $("#aiStep3").classList.remove("hide");
+  setAppendMode(false);
   $("#aiReviewTitle").textContent = `✏️ تعديل ومراجعة الطلبية #${o.id}`;
   renderAiReview();
 }
@@ -3505,6 +3579,87 @@ function syncStep1ToDraft() {
   aiDraft.header.finalTotal = totFormatted;
 }
 
+function setAiPayType(t) {
+  aiDraft.payType = t === "cash" ? "cash" : "invoice";
+  $$("#aiPayType .ret-pill").forEach(b => b.classList.toggle("active", b.dataset.pt === aiDraft.payType));
+  const l = $("#aiNoLbl");
+  if (l) l.textContent = aiDraft.payType === "cash" ? "رقم وصل النقد" : "رقم القائمة";
+}
+$("#aiPayType").addEventListener("click", e => {
+  const b = e.target.closest("[data-pt]");
+  if (b) setAiPayType(b.dataset.pt);
+});
+
+function setAppendMode(on) {
+  aiDraft.appendMode = !!on;
+  ["#aiSaveNoScanStep2Btn", "#aiSaveWithPhotoNoScanBtn"].forEach(s => $(s)?.classList.toggle("hide", !!on));
+  const b = $("#aiBackStep1Btn");
+  if (b) b.textContent = on ? "↩️ رجوع للمراجعة" : "✏️ تعديل البيانات";
+  const h = $("#aiStep2 h3");
+  if (h) h.textContent = on ? `➕ إضافة ورقة أخرى (الورقة ${(aiDraft.images?.length || 0) + 1})` : "2️⃣ التقاط أو رفع صورة القائمة";
+}
+
+function commitPendingImage() {
+  aiDraft.images = aiDraft.images || [];
+  if (aiDraft.fileDataUrl) aiDraft.images.push(aiDraft.fileDataUrl);
+  aiDraft.fileDataUrl = null;
+  aiDraft.fileBase64 = null;
+}
+
+function startAddPage() {
+  setAppendMode(true);
+  aiDraft.fileDataUrl = null;
+  aiDraft.fileBase64 = null;
+  $("#aiPreviewCard")?.classList.add("hide");
+  if ($("#aiPreviewBox")) $("#aiPreviewBox").innerHTML = "";
+  $("#aiStep3").classList.add("hide");
+  $("#aiStep2").classList.remove("hide");
+  window.scrollTo(0, 0);
+}
+
+function renderAiThumbs() {
+  const box = $("#aiReviewImg");
+  if (!box) return;
+  const imgs = aiDraft.images || [];
+  box.innerHTML = (imgs.length ? `<div class="thumbs">${imgs.map((s, i) => `
+    <div class="thumb"><img src="${esc(s)}" data-ti="${i}" alt=""><span class="tn">${i + 1}/${imgs.length}</span><button type="button" class="tx" data-tdel="${i}">×</button></div>`).join("")}</div>` : "")
+    + `<button type="button" class="btn btn-sec btn-s" id="aiAddPageBtn" style="margin-top:8px;">➕ إضافة ورقة / صورة أخرى لنفس الطلبية</button>`;
+  box.querySelectorAll("[data-ti]").forEach(im => { im.onclick = () => previewImages(aiDraft.images, Number(im.dataset.ti)); });
+  box.querySelectorAll("[data-tdel]").forEach(b => {
+    b.onclick = async () => {
+      if (!(await Dialog.confirm("حذف هذه الصورة من الطلبية؟"))) return;
+      aiDraft.images.splice(Number(b.dataset.tdel), 1);
+      renderAiThumbs();
+    };
+  });
+  $("#aiAddPageBtn").onclick = startAddPage;
+}
+
+function metaForSrc(s, orig) {
+  return (orig || []).find(e => e.u === s) || { u: s, p: extractCloudinaryPublicId(s) || "", d: "" };
+}
+
+async function uploadPhotosAfterSave(docId, list, isEdit, orig) {
+  try {
+    const out = [];
+    for (const s of list) {
+      if (/^https?:\/\//i.test(s)) out.push(metaForSrc(s, orig));
+      else {
+        const up = await uploadToCloudinary(s);
+        if (up?.url) out.push({ u: up.url, p: up.publicId || "", d: up.deleteToken || "" });
+      }
+    }
+    if (!out.length) return;
+    const patch = imgsPatch(out);
+    await updateDoc(doc(fsDb, "orders", String(docId)), patch);
+    if (isEdit) syncLocalOrderPatch(String(docId), patch);
+    showToast(out.length > 1 ? `📷 تم رفع ${out.length} صور` : "📷 تم رفع صورة القائمة");
+  } catch (e) {
+    console.warn("photos upload after save failed", e);
+    showToast("⚠️ حُفظت الطلبية لكن تعذر رفع الصور");
+  }
+}
+
 $("#aiNextBtn").onclick = async () => {
   syncStep1ToDraft();
   if (!aiDraft.header.warehouseId) return await Dialog.alert("اختر المذخر أولاً.");
@@ -3514,6 +3669,14 @@ $("#aiNextBtn").onclick = async () => {
 };
 
 $("#aiBackStep1Btn").onclick = () => {
+  if (aiDraft.appendMode) {
+    setAppendMode(false);
+    aiDraft.fileDataUrl = null;
+    aiDraft.fileBase64 = null;
+    $("#aiStep2").classList.add("hide");
+    $("#aiStep3").classList.remove("hide");
+    return;
+  }
   $("#aiStep2").classList.add("hide");
   $("#aiStep1").classList.remove("hide");
 };
@@ -3730,6 +3893,7 @@ $("#aiAnalyzeBtn").onclick = async () => {
 
   const anBtn = $("#aiAnalyzeBtn");
   anBtn.disabled = true;
+  const appendMode = !!aiDraft.appendMode;
   aiInline(true, "جارِ قراءة القائمة...");
   try {
     const promptText = `استخرج بيانات فاتورة مذخر أدوية من الصورة/الملف. قد تكون الصورة مقلوبة أو مدارة 90° أو مائلة: أدرها ذهنياً واقرأها بالاتجاه الصحيح.
@@ -3739,8 +3903,8 @@ $("#aiAnalyzeBtn").onclick = async () => {
 3) اسم الدواء وكميته وسعره ومجموعه تُؤخذ من نفس السطر فقط.
 4) اكتب في الحقل rows عدد أسطر جدول المواد الذي رأيته فعلاً، ويجب أن يساوي عدد عناصر items.
 أعد JSON فقط بالشكل التالي (مفاتيح قصيرة، لا تضف "u" إلا إذا كنت غير متأكد من القراءة):
-{"rows":0,"orderNumber":"","date":"YYYY-MM-DD","total":0,"discount":0,"finalTotal":0,"items":[{"n":"اسم الدواء","c":"التركيز مثل 500mg","f":"Tab/Cap/Amp/Syr","q":1,"p":0,"t":0,"e":""}]}
-n=الاسم، c=التركيز، f=الشكل، q=الكمية، p=سعر الوحدة (قبل الخصم)، t=مجموع السطر، e=تاريخ انتهاء الصلاحية بصيغة YYYY-MM إن كان مكتوباً في الفاتورة وإلا اتركه فارغاً. u:true فقط للسطر غير المؤكد.`;
+{"rows":0,"orderNumber":"","date":"YYYY-MM-DD","total":0,"discount":0,"finalTotal":0,"items":[{"n":"اسم الدواء","c":"التركيز مثل 500mg","f":"Tab/Cap/Amp/Syr","q":1,"b":0,"p":0,"t":0,"e":""}]}
+n=الاسم، c=التركيز، f=الشكل، q=الكمية، b=البونص (الكمية المجانية أو الهدية المكتوبة في عمود "بونص" أو "Bonus" أو "هدية" إن وُجد، ولا تضفها إلى q ولا إلى السعر، واتركها 0 إن لم يوجد)، p=سعر الوحدة (قبل الخصم)، t=مجموع السطر، e=تاريخ انتهاء الصلاحية بصيغة YYYY-MM إن كان مكتوباً في الفاتورة وإلا اتركه فارغاً. u:true فقط للسطر غير المؤكد.`;
 
     // مساعدات: قراءة الرد وقياس مطابقة المجموع
     const parseAi = (raw) => {
@@ -3772,7 +3936,7 @@ n=الاسم، c=التركيز، f=الشكل، q=الكمية، p=سعر ال�
     if (!parsed) throw new Error("لم يتمكن الذكاء الاصطناعي من قراءة الجدول بوضوح.");
 
     // إذا لم يطابق مجموع الأصناف القائمة (غالباً سطر ناقص) نعيد القراءة مرة واحدة بتنبيه محدد
-    if (gapOf(parsed) > 1 || rowsMissing(parsed)) {
+    if ((!appendMode && gapOf(parsed) > 1) || rowsMissing(parsed)) {
       try {
         aiInline(true, "المجموع لا يطابق القائمة، جارِ إعادة قراءة الأسطر...");
         const sum1 = sumItems(parsed.items);
@@ -3796,19 +3960,28 @@ n=الاسم، c=التركيز، f=الشكل، q=الكمية، p=سعر ال�
     const extFinal = num(parsed.finalTotal) ?? extTot;
 
     if (!num(aiDraft.header.total) && extTot != null) aiDraft.header.total = fmtInputNum(extTot);
-    aiDraft.header.discount = fmtInputNum(extDisc);
+    if (!appendMode || extDisc) aiDraft.header.discount = fmtInputNum(extDisc);
+    if (appendMode && extFinal > 0) {
+      aiDraft.header.total = fmtInputNum(extTot ?? extFinal);
+      aiDraft.header.finalTotal = fmtInputNum(extFinal);
+      aiDraft.header.discount = fmtInputNum(extDisc);
+    }
     if (!num(aiDraft.header.finalTotal) && extFinal != null) aiDraft.header.finalTotal = fmtInputNum(extFinal);
 
-    aiDraft.items = Array.isArray(parsed.items) ? parsed.items.map(it => ({
+    const _newItems = Array.isArray(parsed.items) ? parsed.items.map(it => ({
       name: String(it.n ?? it.name ?? "").trim(),
       concentration: String(it.c ?? it.concentration ?? "").trim(),
       form: String(it.f ?? it.form ?? "").trim(),
       quantity: Number(it.q ?? it.quantity) || 1,
+      bonus: Number(it.b ?? it.bonus) || 0,
       unitPrice: fmtInputNum(it.p ?? it.unitPrice ?? 0),
       lineTotal: fmtInputNum(it.t ?? it.lineTotal ?? ((Number(it.q ?? it.quantity) || 1) * (num(it.p ?? it.unitPrice) || 0))),
       expiry: normExpiry(it.e ?? it.expiry),
       unsure: Boolean(it.u ?? it.unsure)
     })) : [];
+    aiDraft.items = appendMode ? [...aiDraft.items, ..._newItems] : _newItems;
+    commitPendingImage();
+    setAppendMode(false);
 
     aiInline(false); anBtn.disabled = false;
     $("#aiStep2").classList.add("hide");
@@ -3822,12 +3995,7 @@ n=الاسم، c=التركيز، f=الشكل، q=الكمية، p=سعر ال�
 };
 
 function renderAiReview() {
-  const imgBox = $("#aiReviewImg");
-  if (imgBox) {
-    imgBox.innerHTML = aiDraft.fileDataUrl
-      ? `<img src="${aiDraft.fileDataUrl}" class="o-img" onclick="previewImage('${aiDraft.fileDataUrl}')">`
-      : "";
-  }
+  renderAiThumbs();
 
   const whOpts = state.warehouses.map(w =>
     `<option value="${esc(w.id)}" ${String(w.id) === String(aiDraft.header.warehouseId) ? "selected" : ""}>${esc(w.name)}</option>`
@@ -3840,8 +4008,10 @@ function renderAiReview() {
     <div><label>المجموع قبل الخصم</label><input id="revTot" inputmode="decimal" value="${esc(aiDraft.header.total)}"></div>
     <div><label>الخصم</label><input id="revDisc" inputmode="decimal" value="${esc(aiDraft.header.discount)}"></div>
     <div><label>المبلغ النهائي</label><input id="revFinal" inputmode="decimal" value="${esc(aiDraft.header.finalTotal)}"></div>
+    <div><label>النوع</label><select id="revPT"><option value="invoice" ${aiDraft.payType !== "cash" ? "selected" : ""}>🧾 فاتورة</option><option value="cash" ${aiDraft.payType === "cash" ? "selected" : ""}>💵 نقد</option></select></div>
   `;
 
+  $("#revPT").onchange = e => { aiDraft.payType = e.target.value === "cash" ? "cash" : "invoice"; };
   $("#revW").onchange = e => {
     aiDraft.header.warehouseId = e.target.value;
     aiDraft.header.supplierName = findWarehouseById(e.target.value)?.name || "";
@@ -3877,6 +4047,7 @@ function renderAiItemsTable() {
       <td><input data-idx="${idx}" data-f="concentration" value="${esc(it.concentration)}" placeholder="500mg"></td>
       <td><input data-idx="${idx}" data-f="form" value="${esc(it.form)}" placeholder="Tab"></td>
       <td><input type="number" step="any" inputmode="decimal" data-idx="${idx}" data-f="quantity" value="${esc(it.quantity)}"></td>
+      <td><input type="number" step="any" inputmode="decimal" data-idx="${idx}" data-f="bonus" value="${esc(it.bonus ?? 0)}" style="min-width:60px;"></td>
       <td><input inputmode="decimal" data-idx="${idx}" data-f="unitPrice" value="${esc(fmtInputNum(it.unitPrice))}"></td>
       <td><input inputmode="decimal" data-idx="${idx}" data-f="lineTotal" value="${esc(fmtInputNum(it.lineTotal))}"></td>
       <td><input type="month" data-idx="${idx}" data-f="expiry" value="${esc(it.expiry || "")}" style="min-width:120px;"></td>
@@ -3924,7 +4095,7 @@ function renderAiItemsTable() {
 }
 
 $("#aiAddDrugRow").onclick = () => {
-  aiDraft.items.push({ name: "", concentration: "", form: "", quantity: 1, unitPrice: "", lineTotal: "", unsure: false });
+  aiDraft.items.push({ name: "", concentration: "", form: "", quantity: 1, bonus: 0, unitPrice: "", lineTotal: "", unsure: false });
   renderAiItemsTable();
   updateAiMathChecks();
 };
@@ -3983,9 +4154,9 @@ async function persistDraftOrder(withPhoto = true) {
   if (!wId || !wObj) return await Dialog.alert("يرجى اختيار المذخر.");
   if (!orderNo) return await Dialog.alert("يرجى إدخال رقم القائمة.");
 
-  const dup = findDuplicateOrder(wId, wObj.name, orderNo, aiDraft.editDocId, dateStr);
+  const dup = findDuplicateOrder(wId, wObj.name, orderNo, aiDraft.editDocId, dateStr, aiDraft.payType);
   if (dup) {
-    return await Dialog.alert(`⚠️ القائمة رقم #${orderNo} مسجلة مسبقاً لنفس المذخر (${wObj.name}) بتاريخ ${dup.date || "؟"}!`);
+    return await Dialog.alert(`⚠️ ${aiDraft.payType === "cash" ? "وصل النقد" : "القائمة"} رقم #${orderNo} مسجلة مسبقاً لنفس المذخر (${wObj.name}) بتاريخ ${dup.date || "؟"}!`);
   }
 
   const cleanItems = aiDraft.items
@@ -3995,6 +4166,7 @@ async function persistDraftOrder(withPhoto = true) {
       concentration: String(it.concentration || "").trim(),
       form: String(it.form || "").trim(),
       quantity: num(it.quantity) || 1,
+      bonus: num(it.bonus) || 0,
       unitPrice: num(it.unitPrice) || 0,
       lineTotal: num(it.lineTotal) || round2((num(it.quantity) || 1) * (num(it.unitPrice) || 0)),
       expiry: normExpiry(it.expiry)
@@ -4017,10 +4189,14 @@ async function persistDraftOrder(withPhoto = true) {
 
   busy(true, "جارِ حفظ الطلبية سحابياً...");
   try {
-    let uploaded = null, bgPhoto = null;
-    if (withPhoto && aiDraft.fileDataUrl) {
-      if (/^https?:\/\//i.test(aiDraft.fileDataUrl)) uploaded = await uploadToCloudinary(aiDraft.fileDataUrl);
-      else bgPhoto = aiDraft.fileDataUrl; // uploaded in background AFTER the order is saved
+    let photoList = null, imgPatchNow = null;
+    const origCopy = [...(aiDraft.origImgs || [])];
+    if (withPhoto) {
+      commitPendingImage();
+      photoList = [...(aiDraft.images || [])];
+      if (photoList.every(s => /^https?:\/\//i.test(s)) && (photoList.length || aiDraft.editDocId)) {
+        imgPatchNow = imgsPatch(photoList.map(s => metaForSrc(s, origCopy)));
+      }
     }
     let savedId = null;
 
@@ -4035,13 +4211,10 @@ async function persistDraftOrder(withPhoto = true) {
       finalTotal: finalAmt,
       amt: finalAmt,
       items: cleanItems,
-      itemCount: cleanItems.length
+      itemCount: cleanItems.length,
+      payType: aiDraft.payType === "cash" ? "cash" : "invoice"
     };
-    if (uploaded?.url) {
-      payload.img = uploaded.url;
-      if (uploaded.publicId) payload.imgPublicId = uploaded.publicId;
-      if (uploaded.deleteToken) payload.imgDeleteToken = uploaded.deleteToken;
-    }
+    if (imgPatchNow) Object.assign(payload, imgPatchNow);
 
     if (aiDraft.editDocId) {
       await updateDoc(doc(fsDb, "orders", String(aiDraft.editDocId)), payload);
@@ -4053,10 +4226,18 @@ async function persistDraftOrder(withPhoto = true) {
       const ref = await addDoc(collection(fsDb, "orders"), payload);
       savedId = ref.id;
     }
-    if (bgPhoto && savedId) uploadPhotoAfterSave(savedId, bgPhoto, !!aiDraft.editDocId);
+    if (photoList && photoList.length && !imgPatchNow && savedId) uploadPhotosAfterSave(savedId, photoList, !!aiDraft.editDocId, origCopy);
+    if (aiDraft.editDocId && photoList) {
+      origCopy.filter(e => !photoList.includes(e.u)).forEach(e => { deleteImageFromCloudinary(e.u, e.p, e.d).catch(() => {}); });
+    }
+    if (!aiDraft.editDocId) {
+      try { localStorage.setItem("adam_last_w", String(wObj.id)); } catch (e) {}
+    }
 
     busy(false);
     await Dialog.alert("✅ تم حفظ الطلبية بنجاح!");
+    logMode = aiDraft.payType === "cash" ? "cash" : "inv";
+    syncLogTabs();
     show("log");
   } catch (err) {
     busy(false);
@@ -4191,7 +4372,8 @@ function getLogFilteredOrders() {
   const fromD = $("#lFrom")?.value || "";
   const toD = $("#lTo")?.value || "";
 
-  return state.orders.filter(o => {
+  const _lp = logMode === "cash" ? (state.cashOrders || []) : state.orders;
+  return _lp.filter(o => {
     if (wId !== "0" && String(o.w) !== String(wId)) return false;
     if (ym && !String(o.date || "").startsWith(ym)) return false;
     if (fromD && String(o.date || "") < fromD) return false;
@@ -4248,11 +4430,15 @@ function renderLog(keepPage = false) {
   $("#lClrBtn")?.classList.toggle("hide", !hasAnyFilter);
   $("#lToggleDateBtn")?.classList.toggle("has-val", Boolean(fromD || toD));
 
+  const isC = logMode === "cash";
   const rows = sortLogRows(getLogFilteredOrders(), wId);
   let sumTot = 0, sumRet = 0;
-  rows.forEach(o => { sumTot += Number(o.amt) || 0; sumRet += retSum(o); });
+  rows.forEach(o => { sumTot += Number(o.amt) || 0; if (!isC) sumRet += retSum(o); });
 
-  $("#lSum").innerHTML = `
+  $("#lSum").innerHTML = isC ? `
+    <div>عدد طلبيات النقد<b>${fmt(rows.length)}</b></div>
+    <div>إجمالي النقد<b>${fmt(round2(sumTot))}</b></div>
+  ` : `
     <div>عدد الطلبيات<b>${fmt(rows.length)}</b></div>
     <div>الإجمالي<b>${fmt(round2(sumTot))}</b></div>
     <div>المردود<b style="color:var(--warnb);">${fmt(round2(sumRet))}</b></div>
@@ -4286,11 +4472,11 @@ function renderLog(keepPage = false) {
       </thead>
       <tbody>
         ${pageRows.map(o => {
-          const st = stInfo(o);
-          const rAmt = retSum(o);
+          const st = isC ? { t: "💵 نقد", c: "ok" } : stInfo(o);
+          const rAmt = isC ? 0 : retSum(o);
           const net = round2((Number(o.amt) || 0) - rAmt);
           const medsCnt = (o.items || []).length;
-          const rb = getOrderReturnsBreakdown(o);
+          const rb = isC ? { items: [] } : getOrderReturnsBreakdown(o);
           const retCnt = rb.items.length || (rAmt > 0 ? 1 : 0);
 
           const sus = dateSus.has(o.docId);
@@ -4307,10 +4493,10 @@ function renderLog(keepPage = false) {
                   <span class="db-top">💊 ${medsCnt}</span>
                   <span class="db-lbl">الأدوية</span>
                 </button>
-                <button type="button" class="det-box ${retCnt ? "ret-has" : "empty"}" onclick="openOrderDetails('${esc(o.docId)}', 'ret')">
+                ${isC ? "" : `<button type="button" class="det-box ${retCnt ? "ret-has" : "empty"}" onclick="openOrderDetails('${esc(o.docId)}', 'ret')">
                   <span class="db-top">↩️ ${retCnt}</span>
                   <span class="db-lbl">المردود</span>
-                </button>
+                </button>`}
               </div>
             </td>
             <td><span class="tag ${st.c}">${st.t}</span></td>
@@ -4324,9 +4510,9 @@ function renderLog(keepPage = false) {
             <td style="position:relative;">
               <button type="button" class="more-btn" onclick="showMenu(event, '${esc(o.docId)}')">⋮</button>
               <div class="opt-menu" id="menu_${esc(o.docId)}">
-                ${o.img ? `<button type="button" class="opt-item" onclick="viewOrderImageFromMenu('${esc(o.docId)}')">🖼️ عرض الصورة</button>` : ""}
+                ${orderImages(o).length ? `<button type="button" class="opt-item" onclick="viewOrderImageFromMenu('${esc(o.docId)}')">🖼️ عرض الصور${orderImages(o).length > 1 ? ` (${orderImages(o).length})` : ""}</button>` : ""}
                 <button type="button" class="opt-item" onclick="editOrderAi('${esc(o.docId)}')">✏️ تعديل / مراجعة</button>
-                <button type="button" class="opt-item" onclick="openReturnFor('${esc(o.docId)}', 'log')">↩️ إدارة المردود</button>
+                ${isC ? "" : `<button type="button" class="opt-item" onclick="openReturnFor('${esc(o.docId)}', 'log')">↩️ إدارة المردود</button>`}
                 <button type="button" class="opt-item del-btn" onclick="delO('${esc(o.docId)}')">🗑️ حذف الطلبية</button>
               </div>
             </td>
@@ -4338,7 +4524,16 @@ function renderLog(keepPage = false) {
   `;
 }
 
-bindAutocomplete("#lQ", "#lQSug", () => state.orders, () => renderLog(false));
+function syncLogTabs() {
+  $$("#logModeTabs .ret-pill").forEach(b => b.classList.toggle("active", b.dataset.lm === logMode));
+}
+function setLogMode(m) {
+  logMode = m === "cash" ? "cash" : "inv";
+  syncLogTabs();
+  renderLog();
+}
+
+bindAutocomplete("#lQ", "#lQSug", () => (logMode === "cash" ? (state.cashOrders || []) : state.orders), () => renderLog(false));
 
 function showMenu(e, docId) {
   e.stopPropagation();
@@ -4350,8 +4545,8 @@ function showMenu(e, docId) {
 
 function viewOrderImageFromMenu(docId) {
   $$(".opt-menu.open").forEach(m => m.classList.remove("open"));
-  const o = state.orders.find(x => String(x.docId) === String(docId));
-  if (o && o.img) previewImage(o.img);
+  const o = findAnyOrder(docId);
+  if (o) previewImages(orderImages(o), 0);
 }
 
 document.addEventListener("click", e => {
@@ -4362,13 +4557,13 @@ document.addEventListener("click", e => {
 
 async function delO(docId) {
   $$(".opt-menu.open").forEach(m => m.classList.remove("open"));
-  const o = state.orders.find(x => String(x.docId) === String(docId));
+  const o = findAnyOrder(docId);
   if (!o) return;
   if (!(await Dialog.confirm(`هل أنت متأكد من حذف القائمة #${o.id} (${wName(o)})؟\nسيتم حذفها نهائياً من السحابة مع صورتها.`))) return;
   busy(true, "جارِ حذف الطلبية والصورة من السحابة...");
   try {
-    if (o.img) {
-      await deleteImageFromCloudinary(o.img, o.imgPublicId, o.imgDeleteToken);
+    for (const e of orderImgEntries(o)) {
+      await deleteImageFromCloudinary(e.u, e.p, e.d);
     }
     if (fsDb) {
       await deleteDoc(doc(fsDb, "orders", String(docId)));
@@ -4385,7 +4580,7 @@ async function delO(docId) {
 // 11. Order Details Modal (Medicines & Returns Breakdown)
 // =========================================================================
 function openOrderDetails(docId, tab = "meds") {
-  const o = state.orders.find(x => String(x.docId) === String(docId));
+  const o = findAnyOrder(docId);
   if (!o) return;
   $("#detModalTitle").textContent = `قائمة #${o.id} — ${wName(o)}`;
   $("#detModalSub").textContent = `التاريخ: ${o.date} | الإجمالي: ${fmt(o.amt)}`;
@@ -4418,6 +4613,7 @@ function openOrderDetails(docId, tab = "meds") {
               <div>
                 <span class="mc">سعر الوحدة: ${fmt(it.unitPrice)}</span>
                 <span class="mc">الإجمالي: ${fmt(it.lineTotal)}</span>
+                ${Number(it.bonus) > 0 ? `<span class="mc">🎁 بونص: ${esc(it.bonus)}</span>` : ""}
               </div>
               ${retQ > 0
                 ? `<span class="qty-strike-wrap"><span class="strike-red">${origQ}</span><span class="qty-arr">←</span><span class="qty-new ${remQ === 0 ? "zero" : ""}">المتبقي: ${remQ}</span></span>`
@@ -5361,7 +5557,7 @@ function renderRep(printAll = false, keepPage = false) {
                 ${(o.items || []).map(it => `<div>• ${esc(getOrderItemFullName(it))} (${it.quantity} × ${fmt(it.unitPrice)})</div>`).join("")}
                 ${rb.items.map(rit => `<div style="color:#B45309;">↩️ مردود: ${esc(rit.name)} (${rit.retQty})</div>`).join("")}
               </div>
-              ${showImgs && o.img ? `<img src="${esc(o.img)}" class="rep-img" loading="lazy" onclick="previewImage('${esc(o.img)}')">` : ""}
+              ${showImgs ? orderImages(o).map(u => `<img src="${esc(u)}" class="rep-img" loading="lazy" onclick="previewImage('${esc(u)}')">`).join("") : ""}
             </td>
             <td><span class="tag ${st.c}">${st.t}</span></td>
             <td>
@@ -5709,6 +5905,7 @@ async function exportExcelFull() {
         "المذخر": wName(o),
         "اسم الدواء": getOrderItemFullName(it),
         "الكمية": Number(it.quantity) || 0,
+          "بونص": Number(it.bonus) || 0,
         "سعر الوحدة": Number(it.unitPrice) || 0,
         "الإجمالي": Number(it.lineTotal) || 0,
         "الصلاحية": it.expiry || ""
@@ -6443,14 +6640,43 @@ function resetLightboxZoom() {
   applyLightboxTransform();
 }
 
-function previewImage(src) {
-  if (!src) return;
-  $("#imgPreSrc").src = src;
+let imgPreList = [], imgPreIdx = 0;
+function previewImages(list, idx = 0) {
+  imgPreList = (list || []).filter(Boolean);
+  if (!imgPreList.length) return;
+  imgPreIdx = Math.min(Math.max(0, idx), imgPreList.length - 1);
+  showPreImg();
+}
+function showPreImg() {
+  $("#imgPreSrc").src = imgPreList[imgPreIdx];
   resetLightboxZoom();
+  const multi = imgPreList.length > 1;
+  $("#imgNavPrev").classList.toggle("hide", !multi || imgPreIdx <= 0);
+  $("#imgNavNext").classList.toggle("hide", !multi || imgPreIdx >= imgPreList.length - 1);
+  const c = $("#imgPreCnt");
+  if (c) c.textContent = multi ? `${imgPreIdx + 1} / ${imgPreList.length}` : "";
   $("#imgPre").classList.remove("hide");
 }
+function previewImage(src) {
+  if (!src) return;
+  previewImages([src], 0);
+}
+function stepPreImg(d) {
+  const n = imgPreIdx + d;
+  if (n < 0 || n >= imgPreList.length) return;
+  imgPreIdx = n;
+  showPreImg();
+}
+$("#imgNavNext").onclick = () => stepPreImg(1);
+$("#imgNavPrev").onclick = () => stepPreImg(-1);
+document.addEventListener("keydown", e => {
+  if ($("#imgPre").classList.contains("hide")) return;
+  if (e.key === "ArrowLeft") stepPreImg(1);
+  else if (e.key === "ArrowRight") stepPreImg(-1);
+});
 
 $("#imgZoomClose").onclick = () => {
+  imgPreList = [];
   $("#imgPre").classList.add("hide");
   $("#imgPreSrc").src = "";
 };
@@ -6567,7 +6793,7 @@ async function exportBackupJson() {
     await loadOlderOrders(true);
   }
   const incB64 = Boolean($("#expIncludeBase64")?.checked);
-  const cleanOrders = state.orders.map(o => {
+  const cleanOrders = [...state.orders, ...(state.cashOrders || [])].map(o => {
     const copy = { ...o };
     if (!incB64 && copy.img && String(copy.img).startsWith("data:image/")) {
       delete copy.img;
@@ -6619,7 +6845,7 @@ $("#impF").onchange = async e => {
     for (const o of data.orders) {
       const sup = o.supplierName || (data.warehouses || []).find(w => String(w.id) === String(o.w))?.name || "مذخر";
       const wObj = await ensureWarehouse(sup);
-      if (findDuplicateOrder(wObj?.id, sup, o.id, null, String(o.date || "").slice(0, 7))) continue;
+      if (findDuplicateOrder(wObj?.id, sup, o.id, null, String(o.date || "").slice(0, 7), o.payType)) continue;
       const clean = { ...o, w: wObj?.id || o.w, supplierName: wObj?.name || sup };
       delete clean.docId;
       await addDoc(collection(fsDb, "orders"), clean);
@@ -7056,7 +7282,8 @@ Object.assign(window, {
   migrateLegacyImagesToCloudinary,
   previewImage,
   renameWarehouse,
-  deleteWarehouse
+  deleteWarehouse,
+  setLogMode
 });
 
 // Boot application
