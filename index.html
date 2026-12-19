@@ -713,6 +713,42 @@ th { background: var(--pr-soft); color: var(--pr); font-weight: 700; }
 .al.al-bad h4 { color: #B91C1C; }
 .ril-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .ril-grid label { margin-top: 6px; }
+.ril-entry {
+  background: var(--bg);
+  border: 1.5px solid var(--bd);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.ril-entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--pr);
+}
+.re-lists-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.re-list-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--ln);
+  color: var(--tx);
+}
+.re-list-chip b { color: var(--pr); }
+.sum-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.sum-3 div { background: var(--bg); border: 1px solid var(--bd); border-radius: 12px; padding: 9px 6px; font-size: 11.5px; color: var(--mut); font-weight: 600; text-align: center; }
+.sum-3 b { display: block; font-size: 15px; color: var(--pr); margin-top: 3px; }
+.sum-3 .bad-val b { color: #DC2626; }
 .re-item-status {
   display: flex;
   flex-wrap: wrap;
@@ -1747,47 +1783,28 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
         <span id="rilStatusPill" class="pill wt">بانتظار القائمة</span>
       </div>
 
-      <div class="sum" style="margin-top:12px;">
-        <div>السعر الكلي للمردود<b id="rilExpected">0</b></div>
-        <div>المبلغ الفعلي المخصوم<b id="rilActual">0</b></div>
+      <div class="sum-3">
+        <div>المستلم<b id="rilRecvTotal">0</b></div>
+        <div id="rilRemBox">المتبقي<b id="rilRemTotal">0</b></div>
+        <div>المبلغ الفعلي<b id="rilActual">0</b></div>
       </div>
       <div id="rilDiffHint" class="hint hide"></div>
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 10px; font-size:15px;">⋮ تعديل قائمة المردود لهذه المادة فقط</h3>
-
-      <div class="ril-grid">
-        <div>
-          <label>رقم قائمة المردود</label>
-          <input id="rilListNo" type="number" inputmode="numeric" placeholder="رقم القائمة">
-        </div>
-        <div>
-          <label>الكمية المستلمة في القائمة</label>
-          <input id="rilRecvQty" type="number" step="any" min="0.01" inputmode="decimal" placeholder="الكمية الواصلة">
-        </div>
-      </div>
-
-      <div class="ril-grid">
-        <div>
-          <label>السعر الفعلي للمادة</label>
-          <input id="rilListAmt" type="number" step="any" inputmode="decimal" placeholder="المبلغ المخصوم">
-        </div>
-        <div>
-          <label>التاريخ</label>
-          <input id="rilListDate" type="date">
-        </div>
-      </div>
+      <h3 style="margin:0 0 10px; font-size:15px;">⋮ قوائم المردود لهذه المادة</h3>
+      <div id="rilListsWrap"></div>
+      <button type="button" class="btn btn-sec btn-s" id="rilAddListBtn" style="width:100%; margin-top:4px;">+ إضافة قائمة مردود أخرى</button>
 
       <div id="rilApplyAllWrap" class="hide" style="margin-top:14px;">
         <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; background:var(--pr-soft); border:1px solid var(--pr); border-radius:12px; padding:11px 12px; font-size:13px; font-weight:700; margin:0;">
-          <input type="checkbox" id="rilApplyAll" checked style="width:auto; margin-top:3px;">
-          <span>📋 تطبيق نفس رقم القائمة والتاريخ على باقي المواد المعلّقة (دون السعر) <span id="rilApplyCount" style="color:var(--pr);"></span></span>
+          <input type="checkbox" id="rilApplyAll" style="width:auto; margin-top:3px;">
+          <span>📋 تطبيق رقم القائمة الأولى وتاريخها على باقي المواد المعلّقة (دون السعر والكمية) <span id="rilApplyCount" style="color:var(--pr);"></span></span>
         </label>
       </div>
 
       <div class="row" style="margin-top:16px;">
-        <button type="button" class="btn" id="rilSaveBtn">💾 حفظ قائمة المردود</button>
+        <button type="button" class="btn" id="rilSaveBtn">💾 حفظ قوائم المردود</button>
         <button type="button" class="btn btn-sec" id="rilBackBtn">رجوع للمواد</button>
       </div>
     </div>
@@ -2523,10 +2540,40 @@ function normalizeReturnItem(raw, o) {
   const rawListAmt = raw.retListAmt ?? raw.listAmt ?? raw.returnListAmt;
   const retListAmt = rawListAmt != null && rawListAmt !== "" ? Number(rawListAmt) : null;
 
-  const retEdited = Boolean(raw.retEdited) && Boolean(retListNo);
-  const retShortage = Boolean(raw.retShortage) && !retListNo;
-  const retShortageFrom = retShortage ? String(raw.retShortageFrom || "").trim() : "";
-  const retShortageDate = retShortage ? String(raw.retShortageDate || "").trim() : "";
+  let retLists = [];
+  if (Array.isArray(raw.retLists) && raw.retLists.length) {
+    retLists = raw.retLists
+      .map(l => ({
+        listNo: String(l?.listNo ?? l?.retListNo ?? "").trim(),
+        listDate: String(l?.listDate ?? l?.retListDate ?? "").trim(),
+        qty: Number(l?.qty) || 0,
+        amt: (l?.amt != null && l?.amt !== "") ? Number(l.amt) : null
+      }))
+      .filter(l => l.listNo && l.qty > 0);
+  } else if (retListNo) {
+    retLists = [{
+      listNo: retListNo,
+      listDate: retListDate,
+      qty: retQty,
+      amt: retListAmt
+    }];
+  }
+
+  const recvQtySum = round2(retLists.reduce((s, l) => s + (Number(l.qty) || 0), 0));
+  const effListNo = retLists.length ? retLists.map(l => l.listNo).join(" + ") : retListNo;
+  const effListDate = retLists.length ? (retLists[retLists.length - 1].listDate || retListDate) : retListDate;
+  const effListAmt = retLists.length
+    ? round2(retLists.reduce((s, l) => s + (l.amt != null ? Number(l.amt) : round2(l.qty * unitPrice)), 0))
+    : retListAmt;
+  const retEdited = (Boolean(raw.retEdited) || retLists.length > 0) && Boolean(effListNo);
+  const autoShortage = retLists.length > 0 && round2(retQty - recvQtySum) > 0.001;
+  const retShortage = autoShortage || (Boolean(raw.retShortage) && !effListNo);
+  const retShortageFrom = retShortage
+    ? String(raw.retShortageFrom || (retLists.length ? retLists[0].listNo : "")).trim()
+    : "";
+  const retShortageDate = retShortage
+    ? String(raw.retShortageDate || (retLists.length ? retLists[0].listDate : "")).trim()
+    : "";
 
   return {
     name,
@@ -2534,10 +2581,11 @@ function normalizeReturnItem(raw, o) {
     retQty,
     unitPrice,
     expectedAmt,
-    retListNo,
-    retListDate,
-    retListAmt,
+    retListNo: effListNo,
+    retListDate: effListDate,
+    retListAmt: effListAmt,
     retEdited,
+    retLists,
     retShortage,
     retShortageFrom,
     retShortageDate
@@ -2626,14 +2674,30 @@ function getOrderReturnsBreakdown(o) {
     const unit = Number(it.unitPrice) || 0;
     const exp = round2(it.expectedAmt != null ? Number(it.expectedAmt) : qty * unit);
     expectedTotal = round2(expectedTotal + exp);
-    const hasList = Boolean(String(it.retListNo || "").trim());
-    if (hasList) {
-      doneCount++;
-      const act = it.retListAmt != null && it.retListAmt !== "" ? Number(it.retListAmt) : exp;
+
+    const lists = Array.isArray(it.retLists) && it.retLists.length
+      ? it.retLists
+      : (String(it.retListNo || "").trim()
+          ? [{ listNo: it.retListNo, listDate: it.retListDate, qty, amt: it.retListAmt }]
+          : []);
+
+    if (lists.length) {
+      const recvQ = round2(lists.reduce((s, l) => s + (Number(l.qty) || 0), 0));
+      const remQ = round2(qty - recvQ);
+      const recvExp = round2(recvQ * unit);
+      const act = round2(lists.reduce((s, l) => s + (l.amt != null && l.amt !== "" ? Number(l.amt) : round2((Number(l.qty) || 0) * unit)), 0));
       doneActualTotal = round2(doneActualTotal + act);
-      const d = round2(act - exp);
+      const d = round2(act - recvExp);
       diffTotal = round2(diffTotal + d);
       if (Math.abs(d) > 1) diffCount++;
+
+      if (remQ > 0.001) {
+        pendingCount++;
+        shortageCount++;
+        pendingExpectedTotal = round2(pendingExpectedTotal + round2(remQ * unit));
+      } else {
+        doneCount++;
+      }
     } else {
       pendingCount++;
       pendingExpectedTotal = round2(pendingExpectedTotal + exp);
@@ -6083,7 +6147,11 @@ function renderReturnEdit() {
   }
 
   const diffHint = $("#reDiffHint");
-  const shortageCnt = retDraft.filter(it => !String(it.retListNo || "").trim() && it.retShortage).length;
+  const shortageCnt = retDraft.filter(it => {
+    const ls = Array.isArray(it.retLists) ? it.retLists : [];
+    const rq = ls.length ? round2(ls.reduce((s, l) => s + (Number(l.qty) || 0), 0)) : 0;
+    return (ls.length && round2((Number(it.retQty) || 0) - rq) > 0.001) || (!String(it.retListNo || "").trim() && it.retShortage);
+  }).length;
   const totalDiff = round2(doneSum - expSum);
   if (diffHint) {
     if (shortageCnt > 0) {
@@ -6105,36 +6173,63 @@ function renderReturnEdit() {
 
   listEl.innerHTML = retDraft.map((it, idx) => {
     const maxQ = Math.max(1, Number(it.origQty) || Number(it.retQty) || 1);
-    const hasL = Boolean(String(it.retListNo || "").trim());
-    const exp = round2((Number(it.retQty) || 0) * (Number(it.unitPrice) || 0));
-    const act = hasL && it.retListAmt != null && it.retListAmt !== "" ? Number(it.retListAmt) : exp;
-    const priceDiff = hasL ? round2(act - exp) : 0;
+    const fullQ = Number(it.retQty) || 0;
+    const unitP = Number(it.unitPrice) || 0;
+    const exp = round2(fullQ * unitP);
+    const lists = Array.isArray(it.retLists) && it.retLists.length
+      ? it.retLists
+      : (String(it.retListNo || "").trim()
+          ? [{ listNo: it.retListNo, listDate: it.retListDate, qty: fullQ, amt: it.retListAmt }]
+          : []);
+    const hasL = lists.length > 0;
+    const recvQ = hasL ? round2(lists.reduce((s, l) => s + (Number(l.qty) || 0), 0)) : 0;
+    const remQ = round2(fullQ - recvQ);
+    const recvExp = round2(recvQ * unitP);
+    const act = hasL ? round2(lists.reduce((s, l) => s + (l.amt != null && l.amt !== "" ? Number(l.amt) : round2((Number(l.qty) || 0) * unitP)), 0)) : 0;
+    const priceDiff = hasL ? round2(act - recvExp) : 0;
     const hasPriceDiff = hasL && Math.abs(priceDiff) > 1;
-    const isShortage = !hasL && Boolean(it.retShortage);
+    const isShortage = (hasL && remQ > 0.001) || (!hasL && Boolean(it.retShortage));
 
     let badgeCls = "rbadge-wait";
     let badgeTxt = "بانتظار إدخال قائمة المردود";
     if (isShortage) {
       badgeCls = "rbadge-bad";
-      badgeTxt = `⚠️ نقص ${it.retQty} قطعة${it.retShortageFrom ? ` (بعد قائمة #${esc(it.retShortageFrom)})` : ""}`;
+      badgeTxt = hasL
+        ? `⚠️ ناقص ${remQ} قطعة (واصل ${recvQ} من ${fullQ})`
+        : `⚠️ نقص ${fullQ} قطعة${it.retShortageFrom ? ` (بعد قائمة #${esc(it.retShortageFrom)})` : ""}`;
     } else if (hasL) {
       if (hasPriceDiff) {
         badgeCls = "rbadge-bad";
-        badgeTxt = `⚠️ فرق سعر (قائمة #${esc(it.retListNo)} — فعلي: ${fmt(act)})`;
+        badgeTxt = `⚠️ فرق سعر (${lists.length === 1 ? `قائمة #${esc(lists[0].listNo)}` : `${lists.length} قوائم`} — فعلي: ${fmt(act)})`;
+      } else if (lists.length > 1) {
+        badgeCls = "rbadge-done";
+        badgeTxt = `✔ مكتمل (${lists.length} قوائم — فعلي: ${fmt(act)})`;
       } else if (it.retEdited) {
         badgeCls = "rbadge-edit";
-        badgeTxt = `معدّل (قائمة #${esc(it.retListNo)} — ${esc(it.retListDate || "")} — فعلي: ${fmt(act)})`;
+        badgeTxt = `معدّل (قائمة #${esc(lists[0].listNo)} — ${esc(lists[0].listDate || "")} — فعلي: ${fmt(act)})`;
       } else {
         badgeCls = "rbadge-done";
-        badgeTxt = `✔ مطابق (قائمة #${esc(it.retListNo)} — ${esc(it.retListDate || "")})`;
+        badgeTxt = `✔ مطابق (قائمة #${esc(lists[0].listNo)} — ${esc(lists[0].listDate || "")})`;
       }
     }
 
-    const alertHtml = isShortage
-      ? `<div class="re-alert-box">⚠️ متبقي <b>${it.retQty}</b> قطعة لم ترجع في قائمة المردود${it.retShortageFrom ? ` #${esc(it.retShortageFrom)}` : ""}. اضغط <b>⋮</b> لإضافتها عند استلام القائمة التالية أو احذفها إذا أُلغيت.</div>`
-      : (hasPriceDiff
-          ? `<div class="re-alert-box">⚠️ اختلاف بالمبلغ المخصوم: المتوقع <b>${fmt(exp)}</b> — الفعلي <b>${fmt(act)}</b> (الفرق: <b>${priceDiff > 0 ? "+" : ""}${fmt(priceDiff)}</b>)</div>`
-          : "");
+    const chipsHtml = lists.length
+      ? `<div class="re-lists-chips">${lists.map(l => {
+          const la = l.amt != null && l.amt !== "" ? Number(l.amt) : round2((Number(l.qty) || 0) * unitP);
+          return `<span class="re-list-chip">قائمة <b>#${esc(l.listNo)}</b> · ${l.qty} قطعة · ${fmt(la)}${l.listDate ? ` · ${esc(l.listDate)}` : ""}</span>`;
+        }).join("")}</div>`
+      : "";
+
+    const alertMsgs = [];
+    if (isShortage) {
+      alertMsgs.push(hasL
+        ? `⚠️ متبقي <b>${remQ}</b> قطعة لم ترجع بعد. اضغط <b>⋮</b> لإضافة قائمة المردود التالية.`
+        : `⚠️ متبقي <b>${fullQ}</b> قطعة لم ترجع في قائمة المردود${it.retShortageFrom ? ` #${esc(it.retShortageFrom)}` : ""}. اضغط <b>⋮</b> لإضافتها.`);
+    }
+    if (hasPriceDiff) {
+      alertMsgs.push(`⚠️ اختلاف بالمبلغ المخصوم: المتوقع للكمية المستلمة <b>${fmt(recvExp)}</b> — الفعلي <b>${fmt(act)}</b> (الفرق: <b>${priceDiff > 0 ? "+" : ""}${fmt(priceDiff)}</b>)`);
+    }
+    const alertHtml = (chipsHtml) + (alertMsgs.length ? `<div class="re-alert-box">${alertMsgs.join("<br>")}</div>` : "");
 
     return `
       <div class="re-item-card ${isShortage ? "re-shortage" : (hasPriceDiff ? "re-pricediff" : "")}">
@@ -6196,6 +6291,8 @@ $("#reMatchBtn").onclick = async () => {
     it.retListNo = no;
     it.retListDate = dt;
     it.retListAmt = null; // اعتماد السعر المحسوب تلقائياً
+    it.retLists = [{ listNo: no, listDate: dt, qty: Number(it.retQty) || 1, amt: null }];
+    it.retShortage = false;
   });
   renderReturnEdit();
 };
@@ -6243,7 +6340,145 @@ $("#reApplyInlinePicker").onclick = () => {
   renderReturnEdit();
 };
 
-// --- Dedicated Single-Item Return List Page (#returnItemList) ---
+// --- Dedicated Single-Item Multi-List Return Page (#returnItemList) ---
+let rilDraftLists = [];
+
+function renderRilSummary() {
+  const it = retDraft[activeReturnItemIdx];
+  if (!it) return;
+  const fullQty = Math.max(0.01, Number(it.retQty) || 1);
+  const unitP = Number(it.unitPrice) || 0;
+
+  const filled = rilDraftLists.filter(l => String(l.listNo || "").trim());
+  const recvTotal = round2(filled.reduce((s, l) => s + (Number(l.qty) || 0), 0));
+  const remTotal = round2(fullQty - recvTotal);
+  const recvExp = round2(recvTotal * unitP);
+  const actTotal = round2(filled.reduce((s, l) => {
+    const q = Number(l.qty) || 0;
+    const a = l.amt !== "" && l.amt != null ? Number(l.amt) : round2(q * unitP);
+    return s + a;
+  }, 0));
+
+  $("#rilRecvTotal").textContent = fmt(recvTotal);
+  $("#rilRemTotal").textContent = fmt(Math.max(0, remTotal));
+  $("#rilRemBox")?.classList.toggle("bad-val", filled.length > 0 && remTotal > 0.001);
+  $("#rilActual").textContent = fmt(actTotal);
+
+  const hasOver = recvTotal - fullQty > 0.001;
+  const hasShort = filled.length > 0 && remTotal > 0.001;
+  const priceDiff = round2(actTotal - recvExp);
+  const hasPriceDiff = filled.length > 0 && Math.abs(priceDiff) > 1;
+
+  const pill = $("#rilStatusPill");
+  if (pill) {
+    if (hasOver) {
+      pill.className = "pill bad";
+      pill.textContent = "⚠️ كمية زائدة";
+    } else if (hasShort) {
+      pill.className = "pill bad";
+      pill.textContent = `⚠️ ناقص (${remTotal})`;
+    } else if (hasPriceDiff) {
+      pill.className = "pill bad";
+      pill.textContent = "⚠️ فرق سعر";
+    } else if (filled.length) {
+      pill.className = "pill ok";
+      pill.textContent = filled.length > 1 ? `✔ مكتمل (${filled.length})` : "✔ مطابق";
+    } else {
+      pill.className = "pill wt";
+      pill.textContent = "بانتظار القائمة";
+    }
+  }
+
+  const dh = $("#rilDiffHint");
+  if (dh) {
+    const msgs = [];
+    if (hasOver) {
+      msgs.push(`⚠️ مجموع الكميات (${recvTotal}) أكبر من الكمية المسترجعة (${fullQty}).`);
+    } else if (hasShort) {
+      msgs.push(`⚠️ نقص كمية: المستلم <b>${recvTotal}</b> من <b>${fullQty}</b> — متبقي <b>${remTotal}</b> قطعة لم ترجع بعد.`);
+    }
+    if (hasPriceDiff) {
+      msgs.push(`⚠️ فرق بالمبلغ عن المتوقع (${fmt(recvExp)}): <b>${priceDiff > 0 ? "+" : ""}${fmt(priceDiff)}</b>`);
+    }
+    if (msgs.length) {
+      dh.className = "hint hint-bad";
+      dh.innerHTML = msgs.join("<br>");
+    } else if (filled.length) {
+      dh.className = "hint hint-ok";
+      dh.innerHTML = `✔ الكمية والسعر مطابقان تماماً (${filled.length === 1 ? "قائمة واحدة" : `${filled.length} قوائم`}).`;
+    } else {
+      dh.className = "hint hide";
+    }
+  }
+}
+
+function renderRilEntries() {
+  const it = retDraft[activeReturnItemIdx];
+  if (!it) return;
+  const wrap = $("#rilListsWrap");
+  if (!wrap) return;
+  const unitP = Number(it.unitPrice) || 0;
+
+  wrap.innerHTML = rilDraftLists.map((l, i) => `
+    <div class="ril-entry" data-ril-i="${i}">
+      <div class="ril-entry-head">
+        <span>🧾 قائمة مردود #${i + 1}</span>
+        ${rilDraftLists.length > 1 ? `<button type="button" class="btn del btn-s" style="padding:3px 9px; font-size:11px; margin:0;" data-ril-del="${i}">حذف</button>` : ""}
+      </div>
+      <div class="ril-grid">
+        <div>
+          <label>رقم قائمة المردود</label>
+          <input type="number" inputmode="numeric" placeholder="رقم القائمة" data-ril-f="listNo" data-ril-i="${i}" value="${esc(l.listNo)}">
+        </div>
+        <div>
+          <label>الكمية المستلمة</label>
+          <input type="number" step="any" min="0.01" inputmode="decimal" placeholder="الكمية" data-ril-f="qty" data-ril-i="${i}" value="${esc(l.qty)}">
+        </div>
+      </div>
+      <div class="ril-grid">
+        <div>
+          <label>السعر الفعلي</label>
+          <input type="number" step="any" inputmode="decimal" placeholder="المبلغ المخصوم" data-ril-f="amt" data-ril-i="${i}" value="${esc(l.amt)}">
+        </div>
+        <div>
+          <label>التاريخ</label>
+          <input type="date" data-ril-f="listDate" data-ril-i="${i}" value="${esc(l.listDate || today())}">
+        </div>
+      </div>
+    </div>
+  `).join("");
+
+  wrap.querySelectorAll("input").forEach(inp => {
+    inp.oninput = e => {
+      const i = Number(e.target.dataset.rilI);
+      const f = e.target.dataset.rilF;
+      const entry = rilDraftLists[i];
+      if (!entry) return;
+      entry[f] = e.target.value;
+      if (f === "amt") {
+        entry._amtTouched = true;
+      } else if (f === "qty" && !entry._amtTouched) {
+        const q = Number(e.target.value) || 0;
+        const autoAmt = round2(q * unitP);
+        entry.amt = q > 0 ? autoAmt : "";
+        const amtInp = wrap.querySelector(`input[data-ril-i="${i}"][data-ril-f="amt"]`);
+        if (amtInp) amtInp.value = entry.amt;
+      }
+      renderRilSummary();
+    };
+  });
+
+  wrap.querySelectorAll("[data-ril-del]").forEach(btn => {
+    btn.onclick = () => {
+      rilDraftLists.splice(Number(btn.dataset.rilDel), 1);
+      renderRilEntries();
+      renderRilSummary();
+    };
+  });
+
+  renderRilSummary();
+}
+
 function openReturnItemList(idx) {
   const it = retDraft[idx];
   if (!it) return;
@@ -6254,18 +6489,34 @@ function openReturnItemList(idx) {
   const fullExp = round2(fullQty * unitP);
 
   $("#rilName").textContent = it.name;
-  $("#rilMeta").textContent = `الكمية المسترجعة: ${fullQty} من ${it.origQty} | سعر الوحدة: ${fmt(unitP)}`;
-  $("#rilExpected").textContent = fmt(fullExp);
+  $("#rilMeta").textContent = `الكمية المسترجعة: ${fullQty} من ${it.origQty} | سعر الوحدة: ${fmt(unitP)} | المتوقع الكلي: ${fmt(fullExp)}`;
 
-  $("#rilListNo").value = it.retListNo || "";
-  $("#rilListDate").value = it.retListDate || today();
-  $("#rilRecvQty").value = fullQty;
-  $("#rilRecvQty").max = String(fullQty);
-  $("#rilListAmt").value = it.retListAmt != null && it.retListAmt !== "" ? it.retListAmt : fullExp;
+  if (Array.isArray(it.retLists) && it.retLists.length) {
+    rilDraftLists = it.retLists.map(l => ({
+      listNo: l.listNo || "",
+      listDate: l.listDate || today(),
+      qty: l.qty ?? fullQty,
+      amt: l.amt != null && l.amt !== "" ? l.amt : round2((Number(l.qty) || 0) * unitP),
+      _amtTouched: l.amt != null && l.amt !== ""
+    }));
+  } else if (String(it.retListNo || "").trim()) {
+    rilDraftLists = [{
+      listNo: it.retListNo,
+      listDate: it.retListDate || today(),
+      qty: fullQty,
+      amt: it.retListAmt != null && it.retListAmt !== "" ? it.retListAmt : fullExp,
+      _amtTouched: it.retListAmt != null && it.retListAmt !== ""
+    }];
+  } else {
+    rilDraftLists = [{
+      listNo: "",
+      listDate: today(),
+      qty: fullQty,
+      amt: fullExp,
+      _amtTouched: false
+    }];
+  }
 
-  let amtTouched = it.retListAmt != null && it.retListAmt !== "";
-
-  // Show apply-all checkbox if there are other pending items
   const otherPending = retDraft.filter((x, i) => i !== idx && !String(x.retListNo || "").trim()).length;
   const applyWrap = $("#rilApplyAllWrap");
   if (applyWrap) {
@@ -6276,108 +6527,66 @@ function openReturnItemList(idx) {
     if (cb) cb.checked = false;
   }
 
-  const updateRilPreview = (qtyChanged = false) => {
-    let recvQ = Number($("#rilRecvQty").value);
-    if (!Number.isFinite(recvQ) || recvQ <= 0) recvQ = fullQty;
-    if (recvQ > fullQty) recvQ = fullQty;
-
-    const expNow = round2(recvQ * unitP);
-    $("#rilExpected").textContent = fmt(expNow);
-
-    if (qtyChanged && !amtTouched) {
-      $("#rilListAmt").value = expNow;
-    }
-
-    const actVal = num($("#rilListAmt").value);
-    const displayAct = actVal != null ? actVal : expNow;
-    $("#rilActual").textContent = fmt(displayAct);
-
-    const hasNo = Boolean($("#rilListNo").value.trim());
-    const remQ = round2(fullQty - recvQ);
-    const priceDiff = round2(displayAct - expNow);
-    const hasQtyDiff = remQ > 0.001;
-    const hasPriceDiff = actVal != null && Math.abs(priceDiff) > 1;
-
-    const pill = $("#rilStatusPill");
-    if (pill) {
-      if (hasQtyDiff || (hasNo && hasPriceDiff)) {
-        pill.className = "pill bad";
-        pill.textContent = hasQtyDiff ? `⚠️ نقص (${remQ})` : "⚠️ فرق سعر";
-      } else if (hasNo) {
-        pill.className = "pill ok";
-        pill.textContent = "✔ مطابق";
-      } else {
-        pill.className = "pill wt";
-        pill.textContent = "بانتظار القائمة";
-      }
-    }
-
-    const dh = $("#rilDiffHint");
-    if (dh) {
-      const msgs = [];
-      if (hasQtyDiff) {
-        msgs.push(`⚠️ نقص كمية: المستلم <b>${recvQ}</b> من <b>${fullQty}</b> — سيبقى <b>${remQ}</b> قطعة معلّقة بتنبيه أحمر للمتابعة.`);
-      }
-      if (hasPriceDiff) {
-        msgs.push(`⚠️ فرق بالمبلغ عن المتوقع (${fmt(expNow)}): <b>${priceDiff > 0 ? "+" : ""}${fmt(priceDiff)}</b>`);
-      }
-      if (msgs.length) {
-        dh.className = "hint hint-bad";
-        dh.innerHTML = msgs.join("<br>");
-      } else if (hasNo) {
-        dh.className = "hint hint-ok";
-        dh.innerHTML = `✔ الكمية والسعر مطابقان تماماً.`;
-      } else {
-        dh.className = "hint hide";
-      }
-    }
-  };
-
-  $("#rilListNo").oninput = () => updateRilPreview(false);
-  $("#rilRecvQty").oninput = () => updateRilPreview(true);
-  $("#rilListAmt").oninput = () => { amtTouched = true; updateRilPreview(false); };
-  updateRilPreview(false);
-
+  renderRilEntries();
   show("returnItemList");
 }
+
+$("#rilAddListBtn").onclick = () => {
+  const it = retDraft[activeReturnItemIdx];
+  if (!it) return;
+  const fullQty = Math.max(0.01, Number(it.retQty) || 1);
+  const unitP = Number(it.unitPrice) || 0;
+  const usedQty = round2(rilDraftLists.reduce((s, l) => s + (Number(l.qty) || 0), 0));
+  const rem = Math.max(0, round2(fullQty - usedQty));
+  const nextQty = rem > 0 ? rem : 1;
+  rilDraftLists.push({
+    listNo: "",
+    listDate: today(),
+    qty: nextQty,
+    amt: round2(nextQty * unitP),
+    _amtTouched: false
+  });
+  renderRilEntries();
+};
 
 $("#rilSaveBtn").onclick = async () => {
   const idx = activeReturnItemIdx;
   const it = retDraft[idx];
   if (!it) return;
 
-  const listNo = $("#rilListNo").value.trim();
-  const listDate = $("#rilListDate").value || today();
-  const listAmtRaw = $("#rilListAmt").value.trim();
   const fullQty = Math.max(0.01, Number(it.retQty) || 1);
-  let recvQ = Number($("#rilRecvQty").value);
-
-  if (!Number.isFinite(recvQ) || recvQ <= 0) {
-    return await Dialog.alert("يرجى إدخال كمية مستلمة صحيحة أكبر من صفر.");
-  }
-  if (recvQ > fullQty) {
-    return await Dialog.alert(`الكمية المستلمة (${recvQ}) لا يمكن أن تكون أكبر من الكمية المسترجعة (${fullQty}).`);
-  }
-
   const unitP = Number(it.unitPrice) || 0;
-  const remQ = round2(fullQty - recvQ);
 
-  // If list number is entered and received qty < returned qty, confirm split
-  if (listNo && remQ > 0.001) {
-    const ok = await Dialog.confirm(
-      `سيتم تسوية (${recvQ}) قطعة ضمن قائمة المردود #${listNo}، وإبقاء المتبقي (${remQ}) قطعة كسطر مستقل بتنبيه أحمر للمتابعة.\n\nهل تريد المتابعة؟`
-    );
-    if (!ok) return;
+  const cleaned = [];
+  for (const l of rilDraftLists) {
+    const ln = String(l.listNo || "").trim();
+    if (!ln) continue;
+    const q = Number(l.qty);
+    if (!Number.isFinite(q) || q <= 0) {
+      return await Dialog.alert(`يرجى إدخال كمية صحيحة للقائمة #${ln}.`);
+    }
+    const a = l.amt !== "" && l.amt != null ? Number(l.amt) : round2(q * unitP);
+    cleaned.push({
+      listNo: ln,
+      listDate: l.listDate || today(),
+      qty: q,
+      amt: a
+    });
   }
 
-  // Apply same list number & date ONLY (never qty/price) to other pending items if checked
-  const applyAll = listNo && Boolean($("#rilApplyAll")?.checked);
-  if (applyAll) {
+  const recvSum = round2(cleaned.reduce((s, l) => s + l.qty, 0));
+  if (recvSum - fullQty > 0.001) {
+    return await Dialog.alert(`مجموع الكميات في القوائم (${recvSum}) أكبر من الكمية المسترجعة (${fullQty}).`);
+  }
+
+  if (cleaned.length && $("#rilApplyAll")?.checked) {
+    const first = cleaned[0];
     retDraft.forEach((other, i) => {
       if (i === idx) return;
       if (!String(other.retListNo || "").trim()) {
-        other.retListNo = listNo;
-        other.retListDate = listDate;
+        other.retListNo = first.listNo;
+        other.retListDate = first.listDate;
+        other.retLists = [{ listNo: first.listNo, listDate: first.listDate, qty: Number(other.retQty) || 1, amt: null }];
         other.retShortage = false;
         other.retShortageFrom = "";
         other.retShortageDate = "";
@@ -6385,43 +6594,24 @@ $("#rilSaveBtn").onclick = async () => {
     });
   }
 
-  if (listNo && remQ > 0.001) {
-    const settledExp = round2(recvQ * unitP);
-    it.retQty = recvQ;
-    it.expectedAmt = settledExp;
-    it.retListNo = listNo;
-    it.retListDate = listDate;
-    it.retListAmt = listAmtRaw !== "" ? Number(listAmtRaw) : settledExp;
+  it.retLists = cleaned;
+  if (cleaned.length) {
+    it.retListNo = cleaned.map(l => l.listNo).join(" + ");
+    it.retListDate = cleaned[cleaned.length - 1].listDate;
+    it.retListAmt = round2(cleaned.reduce((s, l) => s + (l.amt != null ? Number(l.amt) : round2(l.qty * unitP)), 0));
     it.retEdited = true;
+    const remQ = round2(fullQty - recvSum);
+    it.retShortage = remQ > 0.001;
+    it.retShortageFrom = it.retShortage ? cleaned[0].listNo : "";
+    it.retShortageDate = it.retShortage ? cleaned[0].listDate : "";
+  } else {
+    it.retListNo = "";
+    it.retListDate = "";
+    it.retListAmt = null;
+    it.retEdited = false;
     it.retShortage = false;
     it.retShortageFrom = "";
     it.retShortageDate = "";
-
-    const remItem = {
-      name: it.name,
-      origQty: it.origQty,
-      retQty: remQ,
-      unitPrice: unitP,
-      expectedAmt: round2(remQ * unitP),
-      retListNo: "",
-      retListDate: "",
-      retListAmt: null,
-      retEdited: false,
-      retShortage: true,
-      retShortageFrom: listNo,
-      retShortageDate: listDate
-    };
-    retDraft.splice(idx + 1, 0, remItem);
-  } else {
-    it.retListNo = listNo;
-    it.retListDate = listNo ? listDate : "";
-    it.retListAmt = listNo && listAmtRaw !== "" ? Number(listAmtRaw) : null;
-    it.retEdited = Boolean(listNo);
-    if (listNo) {
-      it.retShortage = false;
-      it.retShortageFrom = "";
-      it.retShortageDate = "";
-    }
   }
 
   show("returnEdit");
@@ -6448,9 +6638,10 @@ $("#reSaveBtn").onclick = async () => {
     retListDate: String(it.retListDate || "").trim(),
     retListAmt: it.retListAmt != null && it.retListAmt !== "" ? Number(it.retListAmt) : null,
     retEdited: Boolean(it.retEdited) && Boolean(String(it.retListNo || "").trim()),
-    retShortage: Boolean(it.retShortage) && !String(it.retListNo || "").trim(),
-    retShortageFrom: (Boolean(it.retShortage) && !String(it.retListNo || "").trim()) ? String(it.retShortageFrom || "").trim() : "",
-    retShortageDate: (Boolean(it.retShortage) && !String(it.retListNo || "").trim()) ? String(it.retShortageDate || "").trim() : ""
+    retLists: Array.isArray(it.retLists) ? it.retLists.filter(l => l && String(l.listNo || "").trim() && Number(l.qty) > 0) : [],
+    retShortage: Boolean(it.retShortage),
+    retShortageFrom: Boolean(it.retShortage) ? String(it.retShortageFrom || "").trim() : "",
+    retShortageDate: Boolean(it.retShortage) ? String(it.retShortageDate || "").trim() : ""
   }));
 
   const hasRet = cleanRet.length > 0;
