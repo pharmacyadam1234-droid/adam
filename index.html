@@ -7785,6 +7785,7 @@ function computeAlertsData() {
 function renderAlerts() {
   const { alertsList, pendingRet, backupDue, olderAvail, sysCount, missingCount } = computeAlertsData();
   const totalBadge = alertsList.length + sysCount;
+  alertsNotify();
 
   const badge = $("#alCnt");
   if (badge) {
@@ -8387,6 +8388,52 @@ async function initAuth() { if (authInit) return; authInit = true; try { const a
   staffRender(); gateUpdate(); chatRender();
 }); } catch (e) { authInit = false; console.warn("auth init", e); } }
 if (authReq || localStorage.getItem("adam_logged") === "1") initAuth();
+// ===== الإشعارات =====
+async function notify(title, body, tag) {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const r = await navigator.serviceWorker.ready;
+    await r.showNotification(title, { body, tag, icon: "icon-192.png", lang: "ar", dir: "rtl", vibrate: [150, 80, 150] });
+  } catch (e) { console.warn("notify", e); }
+}
+document.addEventListener("click", () => {
+  if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+}, { once: true });
+let chatIds = null;
+function chatNotify(list) {
+  if (chatIds) for (const m of list) {
+    if (chatIds.has(m.id) || m.uid === myId() || Date.now() - m.at > 600000) continue;
+    if (!document.hidden && activePage === "chatPage") continue;
+    notify("💬 " + (m.name || "رسالة جديدة"), m.text || "📷 صورة", "chat-" + m.id);
+  }
+  chatIds = new Set([...(chatIds || []), ...list.map(m => m.id)]);
+}
+function alertsNotify() {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const log = JSON.parse(localStorage.getItem("adam_notified2") || "{}"), now = Date.now(), due = [];
+    const send = (key, every, title, body) => {
+      if (log[key] && now - log[key] < every) return;
+      log[key] = now; due.push([title, body, key]);
+    };
+    const month = new Date().toLocaleDateString("en-CA").slice(0, 7);
+    let total = 0;
+    for (const o of state.orders || []) {
+      if (String(o.date || "").startsWith(month)) total += Number(o.amt) || 0;
+      const rb = getOrderReturnsBreakdown(o);
+      if (!rb.hasReturn) continue;
+      const info = `قائمة #${o.id} — ${wName(o)} بتاريخ ${o.date}`;
+      if (rb.shortageCount > 0 || rb.diffCount > 0 || rb.hasDiscrepancy) send("diff:" + o.docId, Infinity, "⚠️ اختلاف في قائمة مردود", info);
+      const days = ageDays(o.date);
+      if (!rb.allSettled && days > 40) send("late:" + o.docId, 5 * 86400000 - 60000, `⏳ مردود متأخر (${days} يوم)`, info);
+    }
+    if (total > 10000000) send("month:" + month, Infinity, "📊 طلبيات الشهر تجاوزت 10 ملايين", `مجموع هذا الشهر: ${fmt(total)}`);
+    if (due.length > 3) notify(`⚠️ ${due.length} تنبيهات`, due.slice(0, 4).map(d => d[0]).join("\n"), "summary");
+    else due.forEach(d => notify(...d));
+    localStorage.setItem("adam_notified2", JSON.stringify(log));
+  } catch (e) { console.warn("alertsNotify", e); }
+}
+setInterval(alertsNotify, 3600000);
 function startStaffChat() {
   if (!fsDb) return;
   onSnapshot(collection(fsDb, "adam_staff"), sn => { staffArr = sn.docs.map(x => ({ id: x.id, ...x.data() })); staffRender(); }, chatErr);
@@ -8398,7 +8445,7 @@ function startStaffChat() {
     if (authReq) initAuth();
     staffRender(); gateUpdate(); pinApply();
   }, () => { settingsLoaded = true; gateUpdate(); });
-  onSnapshot(query(collection(fsDb, "adam_chat"), fsOrderBy("at", "desc"), fsLimit(100)), sn => { chatMsgs = sn.docs.map(x => ({ id: x.id, ...x.data() })).reverse(); chatRender(); }, chatErr);
+  onSnapshot(query(collection(fsDb, "adam_chat"), fsOrderBy("at", "desc"), fsLimit(100)), sn => { chatMsgs = sn.docs.map(x => ({ id: x.id, ...x.data() })).reverse(); chatNotify(chatMsgs); chatRender(); }, chatErr);
   setTimeout(async () => { if (!(fbAuth?.currentUser && me.role === "manager")) return; try { const old = await getDocs(query(collection(fsDb, "adam_chat"), where("at", "<", Date.now() - 30 * 86400000))); old.forEach(x => deleteDoc(x.ref)); } catch {} }, 5000);
 }
 // Chat

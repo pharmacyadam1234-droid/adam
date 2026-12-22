@@ -1,6 +1,6 @@
 // Service Worker — صيدلية آدم
 // غيّر رقم النسخة عند كل تحديث كبير لإجبار المتصفح على تحميل الجديد
-const CACHE = "adam-pharmacy-v2";
+const CACHE = "adam-pharmacy-v3";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -34,4 +34,12 @@ self.addEventListener("fetch", e => {
   }
   // باقي الملفات: الكاش أولاً
   e.respondWith(caches.match(req).then(hit => hit || fetch(req)));
+});
+
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(l => {
+    const c = l.find(x => x.url.startsWith(self.registration.scope));
+    return c ? c.focus() : clients.openWindow("./");
+  }));
 });
